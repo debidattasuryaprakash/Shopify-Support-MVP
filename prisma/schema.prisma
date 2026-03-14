@@ -1,0 +1,375 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum OrganizationRole {
+  OWNER
+  ADMIN
+  AGENT
+  VIEWER
+}
+
+enum ConversationStatus {
+  OPEN
+  AI_ANSWERED
+  NEEDS_HUMAN
+  RESOLVED
+  CLOSED
+}
+
+enum MessageSenderType {
+  CUSTOMER
+  AI_AGENT
+  HUMAN_AGENT
+  SYSTEM
+}
+
+enum KnowledgeSourceType {
+  FAQ
+  TEXT
+  PDF
+  TXT
+  URL
+}
+
+enum ProcessingStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+}
+
+enum SubscriptionStatus {
+  TRIALING
+  ACTIVE
+  PAST_DUE
+  CANCELED
+  INCOMPLETE
+}
+
+enum ChannelType {
+  CHAT_WIDGET
+  EMAIL
+  SHOPIFY_ADMIN
+}
+
+enum UsageMetric {
+  AI_REPLY
+  RESOLUTION
+  HUMAN_HANDOFF
+  KNOWLEDGE_INGESTION
+}
+
+model User {
+  id                String                   @id @default(cuid())
+  email             String                   @unique
+  name              String?
+  avatarUrl         String?
+  passwordHash      String?
+  memberships       OrganizationMembership[]
+  sessions          Session[]
+  assignedConversations Conversation[]       @relation("AssignedConversations")
+  createdAt         DateTime                 @default(now())
+  updatedAt         DateTime                 @updatedAt
+  auditLogs         AuditLog[]
+}
+
+model Organization {
+  id                  String                   @id @default(cuid())
+  name                String
+  slug                String                   @unique
+  stripeCustomerId    String?                  @unique
+  memberships         OrganizationMembership[]
+  settings            OrganizationSettings?
+  subscriptions       Subscription[]
+  usageRecords        UsageRecord[]
+  shopifyConnections  ShopifyConnection[]
+  knowledgeSources    KnowledgeBaseSource[]
+  knowledgeChunks     KnowledgeChunk[]
+  customers           Customer[]
+  conversations       Conversation[]
+  conversationMessages ConversationMessage[]
+  aiResponseLogs      AIResponseLog[]
+  auditLogs           AuditLog[]
+  sessions            Session[]
+  widgetSessions      WidgetSession[]
+  createdAt           DateTime                 @default(now())
+  updatedAt           DateTime                 @updatedAt
+}
+
+model Session {
+  id                   String        @id @default(cuid())
+  userId               String
+  activeOrganizationId String?
+  tokenHash            String        @unique
+  expiresAt            DateTime
+  createdAt            DateTime      @default(now())
+  updatedAt            DateTime      @updatedAt
+
+  user               User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  activeOrganization Organization? @relation(fields: [activeOrganizationId], references: [id], onDelete: SetNull)
+
+  @@index([userId, expiresAt])
+  @@index([activeOrganizationId])
+}
+
+model OrganizationMembership {
+  id             String           @id @default(cuid())
+  organizationId String
+  userId         String
+  role           OrganizationRole @default(AGENT)
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, userId])
+  @@index([userId])
+}
+
+model EarlyAccessLead {
+  id                         String   @id @default(cuid())
+  name                       String
+  email                      String
+  storeUrl                   String
+  estimatedMonthlyVolume     Int
+  biggestSupportIssue        String
+  createdAt                  DateTime @default(now())
+  updatedAt                  DateTime @updatedAt
+
+  @@unique([email, storeUrl])
+  @@index([createdAt])
+}
+
+model OrganizationSettings {
+  id                    String   @id @default(cuid())
+  organizationId        String   @unique
+  supportEmail          String?
+  supportBrandName      String?
+  defaultHandoffMessage String?
+  widgetPrimaryColor    String?
+  widgetWelcomeText     String?
+  aiEscalationThreshold Float    @default(0.72)
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+}
+
+model Subscription {
+  id                    String             @id @default(cuid())
+  organizationId        String
+  provider              String             @default("stripe")
+  externalId            String?            @unique
+  checkoutSessionId     String?            @unique
+  status                SubscriptionStatus @default(TRIALING)
+  planKey               String
+  seats                 Int                @default(1)
+  currentPeriodStart    DateTime?
+  currentPeriodEnd      DateTime?
+  cancelAtPeriodEnd     Boolean            @default(false)
+  createdAt             DateTime           @default(now())
+  updatedAt             DateTime           @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, status])
+}
+
+model UsageRecord {
+  id             String      @id @default(cuid())
+  organizationId String
+  metric         UsageMetric
+  quantity       Int         @default(1)
+  periodStart    DateTime
+  periodEnd      DateTime
+  createdAt      DateTime    @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, metric, periodStart])
+}
+
+model ShopifyConnection {
+  id                  String           @id @default(cuid())
+  organizationId      String
+  shopDomain          String           @unique
+  accessToken         String?
+  scopes              String[]
+  status              ProcessingStatus @default(PENDING)
+  provider            String           @default("mock")
+  metadata            Json?
+  connectedAt         DateTime?
+  lastSyncAt          DateTime?
+  createdAt           DateTime         @default(now())
+  updatedAt           DateTime         @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, status])
+}
+
+model KnowledgeBaseSource {
+  id                  String              @id @default(cuid())
+  organizationId      String
+  type                KnowledgeSourceType
+  title               String
+  sourceUrl           String?
+  rawContent          String?
+  fileName            String?
+  mimeType            String?
+  metadata            Json?
+  errorMessage        String?
+  processingStatus    ProcessingStatus    @default(PENDING)
+  lastProcessedAt     DateTime?
+  createdAt           DateTime            @default(now())
+  updatedAt           DateTime            @updatedAt
+
+  organization Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  chunks       KnowledgeChunk[]
+
+  @@index([organizationId, processingStatus])
+}
+
+model KnowledgeChunk {
+  id                  String           @id @default(cuid())
+  organizationId      String
+  sourceId            String
+  content             String
+  tokenCount          Int?
+  embeddingModel      String?
+  embedding           Json?
+  metadata            Json?
+  createdAt           DateTime         @default(now())
+  updatedAt           DateTime         @updatedAt
+
+  organization Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  source       KnowledgeBaseSource @relation(fields: [sourceId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, sourceId])
+}
+
+model Customer {
+  id                  String      @id @default(cuid())
+  organizationId      String
+  externalId          String?
+  email               String?
+  firstName           String?
+  lastName            String?
+  phone               String?
+  totalOrders         Int         @default(0)
+  totalSpendAmount    Decimal?    @db.Decimal(10, 2)
+  currencyCode        String?     @db.VarChar(3)
+  createdAt           DateTime    @default(now())
+  updatedAt           DateTime    @updatedAt
+
+  organization  Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  conversations Conversation[]
+  widgetSessions WidgetSession[]
+
+  @@unique([organizationId, externalId])
+  @@index([organizationId, email])
+}
+
+model Conversation {
+  id                    String              @id @default(cuid())
+  organizationId        String
+  customerId            String?
+  assignedToUserId      String?
+  channel               ChannelType         @default(CHAT_WIDGET)
+  status                ConversationStatus  @default(OPEN)
+  subject               String?
+  priorityScore         Int?
+  lastMessageAt         DateTime?
+  needsHuman            Boolean             @default(false)
+  createdAt             DateTime            @default(now())
+  updatedAt             DateTime            @updatedAt
+
+  organization Organization          @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  customer     Customer?             @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  assignedTo   User?                 @relation("AssignedConversations", fields: [assignedToUserId], references: [id], onDelete: SetNull)
+  messages     ConversationMessage[]
+  aiLogs       AIResponseLog[]
+  widgetSessions WidgetSession[]
+
+  @@index([organizationId, status, updatedAt])
+  @@index([organizationId, customerId])
+  @@index([organizationId, assignedToUserId])
+}
+
+model ConversationMessage {
+  id               String            @id @default(cuid())
+  organizationId   String
+  conversationId   String
+  senderType       MessageSenderType
+  content          String
+  metadata         Json?
+  createdAt        DateTime          @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, conversationId, createdAt])
+}
+
+model AIResponseLog {
+  id                    String    @id @default(cuid())
+  organizationId        String
+  conversationId        String
+  promptVersion         String?
+  model                 String
+  latencyMs             Int?
+  promptTokens          Int?
+  completionTokens      Int?
+  confidenceScore       Float?
+  wasEscalated          Boolean   @default(false)
+  createdAt             DateTime  @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, conversationId, createdAt])
+}
+
+model WidgetSession {
+  id               String        @id @default(cuid())
+  organizationId   String
+  customerId       String?
+  conversationId   String?
+  tokenHash        String        @unique
+  expiresAt        DateTime
+  metadata         Json?
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  customer     Customer?     @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  conversation Conversation? @relation(fields: [conversationId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, expiresAt])
+  @@index([conversationId])
+}
+
+model AuditLog {
+  id                String   @id @default(cuid())
+  organizationId    String
+  actorUserId       String?
+  action            String
+  entityType        String
+  entityId          String
+  payload           Json?
+  createdAt         DateTime @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  actor        User?        @relation(fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, entityType, entityId])
+  @@index([actorUserId])
+}
