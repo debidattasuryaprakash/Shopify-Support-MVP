@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import type { Route } from "next";
 import { usePathname } from "next/navigation";
@@ -21,6 +22,11 @@ const navigation = [
 
 export function AppSidebar() {
   const pathname = usePathname();
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   return (
     <aside className="hidden w-72 shrink-0 border-r border-white/60 bg-slate-950 px-5 py-6 text-slate-200 lg:block">
@@ -33,7 +39,7 @@ export function AppSidebar() {
       </Link>
       <nav className="mt-10 space-y-1">
         {navigation.map((item) => {
-          const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
+          const active = mounted && (pathname === item.href || pathname.startsWith(`${item.href}/`));
           return (
             <Link
               key={item.href}

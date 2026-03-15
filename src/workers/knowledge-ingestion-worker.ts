@@ -6,6 +6,6 @@ import { createWorker, logWorkerStart } from "@/lib/workers/shared";
 
 logWorkerStart("knowledge-ingestion");
 
-createWorker<KnowledgeIngestionJob>(queueNames.knowledgeIngestion, async (job: Job<KnowledgeIngestionJob>) => {
+void createWorker<KnowledgeIngestionJob>(queueNames.knowledgeIngestion, async (job: Job<KnowledgeIngestionJob>) => {
   await processKnowledgeSource(job.data);
 });

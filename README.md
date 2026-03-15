@@ -17,8 +17,7 @@ Implemented:
 
 Deferred but intentionally scaffolded:
 
-- Full Shopify OAuth
-- Production document parsing for PDFs / live URL fetches
+- Shopify Partner dashboard distribution/install setup
 - Real overage billing
 - Enterprise admin and advanced ticket routing
 
@@ -52,6 +51,7 @@ Important variables:
 - `REDIS_URL`: Redis connection for BullMQ
 - `NEXT_PUBLIC_APP_URL`: app base URL used in metadata, redirects, and widget snippet output
 - `NEXT_PUBLIC_APP_NAME`: public app name string
+- `NEXT_PUBLIC_LAUNCH_MODE`: set to `waitlist` in production to expose only the early-access experience
 - `DEMO_MODE`: set to `true` for design/demo preview without the database
 - `SESSION_SECRET`: cookie session secret
 - `SESSION_COOKIE_NAME`: session cookie key
@@ -61,7 +61,9 @@ Important variables:
 - `STRIPE_WEBHOOK_SECRET`: required for webhook verification
 - `STRIPE_STARTER_PRICE_ID`, `STRIPE_GROWTH_PRICE_ID`, `STRIPE_PRO_PRICE_ID`: Stripe recurring price IDs
 - `STRIPE_BILLING_PORTAL_RETURN_URL`: where Stripe portal returns users
-- `SHOPIFY_API_KEY`, `SHOPIFY_API_SECRET`, `SHOPIFY_SCOPES`: reserved for the future live OAuth integration
+- `SHOPIFY_API_KEY`, `SHOPIFY_API_SECRET`, `SHOPIFY_SCOPES`: Shopify app credentials and scopes for live OAuth
+- `SHOPIFY_API_VERSION`: Admin API version used for live shop and order requests
+- `SHOPIFY_ENCRYPTION_SECRET`: optional secret used to encrypt stored Shopify access tokens at rest
 
 ## Local Setup
 
@@ -112,6 +114,18 @@ npm run worker:analytics
 npm run worker:webhooks
 ```
 
+If you are using local macOS services instead of Docker, these also work:
+
+- PostgreSQL running on `localhost:5432`
+- Redis running on `localhost:6379`
+
+Example local Redis setup:
+
+```bash
+brew install redis
+brew services start redis
+```
+
 ### Option B: UI Demo Mode
 
 If Docker/Postgres is unavailable, set:
@@ -128,6 +142,26 @@ npm run dev
 ```
 
 This uses seeded in-memory demo data for login and page review. Billing and widget routes also return demo-safe responses.
+
+## Pre-Launch Waitlist Mode
+
+If you want the deployed site to act as an early-access-only website before launch:
+
+```bash
+NEXT_PUBLIC_LAUNCH_MODE="waitlist"
+```
+
+Behavior in this mode:
+
+- production requests to `/` redirect to `/early-access`
+- other app and marketing routes are redirected to `/early-access`
+- `/api/early-access` and `/api/health` remain available
+- local development and testing still keep the full product available unless you explicitly deploy with this mode enabled
+
+## Worker Behavior
+
+- If Redis is unavailable, API job enqueueing falls back to inline processing where supported.
+- Dedicated BullMQ worker processes now log a clear warning and exit cleanly instead of spamming connection errors when Redis is missing.
 
 ## Demo Login
 
@@ -162,6 +196,21 @@ stripe listen --forward-to localhost:3000/api/webhooks/stripe
 ```
 
 4. Copy the webhook secret into `STRIPE_WEBHOOK_SECRET`
+5. Visit `/billing` and start checkout from a signed-in workspace
+6. Complete the Stripe test checkout and confirm the app returns to `/billing?checkout=success`
+7. Confirm the `Subscription` row is updated and the billing page reflects the live plan
+
+## Shopify OAuth Testing
+
+The app now includes a real OAuth install/callback flow in code. The remaining setup is in the Shopify dashboard:
+
+1. Use the same app credentials in `.env` that belong to the app you are editing in Shopify
+2. Set:
+   - App URL: `http://localhost:3000`
+   - Allowed redirection URL: `http://localhost:3000/api/shopify/callback`
+3. Select a distribution method that supports installing the app on your development store
+4. Save and release the app version if Shopify requires a versioned release
+5. Visit `/shopify`, choose `Shopify OAuth`, and start the install
 
 ## Useful Commands
 
@@ -202,7 +251,7 @@ npm run worker:webhooks
 
 5. Shopify
    - Visit `/shopify`
-   - Connect mock store
+   - Connect mock or OAuth store
    - Run test order lookup
 
 6. Widget
@@ -233,7 +282,7 @@ npm run worker:webhooks
 
 ## Known MVP Limitations
 
-- Shopify uses a realistic mock abstraction unless full OAuth is added later
-- PDF and URL ingestion are scaffolded, not production-grade parsers yet
+- Shopify OAuth code is implemented, but the final install experience still depends on correct Partner dashboard distribution settings
+- Uploaded knowledge files are stored on local disk rather than production object storage
 - Webhook retry worker is a placeholder queue consumer, not a full dead-letter pipeline
 - Demo mode is for design/dev review only and is not a production path

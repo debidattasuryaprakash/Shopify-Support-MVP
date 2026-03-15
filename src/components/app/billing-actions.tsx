@@ -21,7 +21,8 @@ export function BillingActions({ currentPlanKey }: { currentPlanKey: string }) {
       });
 
       if (!response.ok) {
-        showToast({ title: "Billing action failed", description: "Please try again.", variant: "error" });
+        const payload = (await response.json().catch(() => null)) as { error?: { message?: string } } | null;
+        showToast({ title: "Billing action failed", description: payload?.error?.message ?? "Please try again.", variant: "error" });
         return;
       }
 

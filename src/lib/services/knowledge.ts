@@ -9,6 +9,7 @@ import { enqueueJob } from "@/lib/queue";
 import { queueNames } from "@/lib/queue-jobs";
 import { processKnowledgeSource } from "@/lib/services/knowledge-ingestion";
 import { toKnowledgeSourceType, toProcessingStatus } from "@/lib/knowledge/source-mapping";
+import { createContentHash, persistKnowledgeUpload, removeStoredKnowledgeUpload } from "@/lib/storage";
 
 export async function listKnowledgeSources(status?: "pending" | "processing" | "completed" | "failed") {
   if (env.DEMO_MODE) {
@@ -49,6 +50,7 @@ export async function createKnowledgeSource(input: {
   rawContent?: string;
   fileName?: string;
   mimeType?: string;
+  uploadBytes?: Uint8Array;
 }) {
   if (env.DEMO_MODE) {
     return {
@@ -72,11 +74,11 @@ export async function createKnowledgeSource(input: {
     throw new AppError("URL sources require a source URL.", 400, "SOURCE_URL_REQUIRED");
   }
 
-  if (input.type !== "url" && !input.rawContent) {
-    throw new AppError("Text-based sources require content.", 400, "SOURCE_CONTENT_REQUIRED");
+  if (input.type !== "url" && !input.rawContent && !input.uploadBytes) {
+    throw new AppError("Text-based sources require content or an uploaded file.", 400, "SOURCE_CONTENT_REQUIRED");
   }
 
-  return prisma.knowledgeBaseSource.create({
+  const source = await prisma.knowledgeBaseSource.create({
     data: {
       organizationId: organization.id,
       title: input.title,
@@ -85,7 +87,33 @@ export async function createKnowledgeSource(input: {
       rawContent: input.rawContent,
       fileName: input.fileName,
       mimeType: input.mimeType,
+      contentHash: input.rawContent ? createContentHash(input.rawContent) : null,
       processingStatus: ProcessingStatus.PENDING
+    }
+  });
+
+  if (!input.uploadBytes) {
+    return source;
+  }
+
+  const storagePath = await persistKnowledgeUpload({
+    organizationId: organization.id,
+    sourceId: source.id,
+    fileName: input.fileName ?? `${source.id}.${input.type}`,
+    bytes: input.uploadBytes
+  });
+
+  return prisma.knowledgeBaseSource.update({
+    where: {
+      id: source.id
+    },
+    data: {
+      storagePath,
+      contentHash: createContentHash(input.uploadBytes),
+      metadata: {
+        uploadedByteLength: input.uploadBytes.byteLength,
+        uploadKind: "local-file"
+      }
     }
   });
 }
@@ -147,6 +175,10 @@ export async function deleteKnowledgeSource(sourceId: string) {
       id: sourceId
     }
   });
+
+  if (existing.storagePath) {
+    await removeStoredKnowledgeUpload(existing.storagePath);
+  }
 
   return { deleted: true };
 }

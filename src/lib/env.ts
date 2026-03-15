@@ -1,12 +1,28 @@
 import { z } from "zod";
 
+const booleanFromEnv = z.preprocess((value) => {
+  if (typeof value === "string") {
+    const normalized = value.trim().toLowerCase();
+
+    if (normalized === "true") {
+      return true;
+    }
+
+    if (normalized === "false") {
+      return false;
+    }
+  }
+
+  return value;
+}, z.boolean());
+
 const envSchema = z.object({
   DATABASE_URL: z.string().url(),
   DIRECT_URL: z.string().url(),
   REDIS_URL: z.string().url(),
   NEXT_PUBLIC_APP_URL: z.string().url(),
   NEXT_PUBLIC_APP_NAME: z.string().min(1),
-  DEMO_MODE: z.coerce.boolean().default(false),
+  DEMO_MODE: booleanFromEnv.default(false),
   SESSION_SECRET: z.string().min(16),
   SESSION_COOKIE_NAME: z.string().min(1).default("supportbase_session"),
   OPENAI_API_KEY: z.string().optional(),
@@ -20,7 +36,9 @@ const envSchema = z.object({
   STRIPE_BILLING_PORTAL_RETURN_URL: z.string().url().optional(),
   SHOPIFY_API_KEY: z.string().optional(),
   SHOPIFY_API_SECRET: z.string().optional(),
-  SHOPIFY_SCOPES: z.string().min(1)
+  SHOPIFY_SCOPES: z.string().min(1),
+  SHOPIFY_API_VERSION: z.string().min(1).default("2025-01"),
+  SHOPIFY_ENCRYPTION_SECRET: z.string().min(16).optional()
 });
 
 export const env = envSchema.parse({
@@ -43,5 +61,7 @@ export const env = envSchema.parse({
   STRIPE_BILLING_PORTAL_RETURN_URL: process.env.STRIPE_BILLING_PORTAL_RETURN_URL,
   SHOPIFY_API_KEY: process.env.SHOPIFY_API_KEY,
   SHOPIFY_API_SECRET: process.env.SHOPIFY_API_SECRET,
-  SHOPIFY_SCOPES: process.env.SHOPIFY_SCOPES
+  SHOPIFY_SCOPES: process.env.SHOPIFY_SCOPES,
+  SHOPIFY_API_VERSION: process.env.SHOPIFY_API_VERSION,
+  SHOPIFY_ENCRYPTION_SECRET: process.env.SHOPIFY_ENCRYPTION_SECRET
 });

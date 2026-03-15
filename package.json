@@ -17,9 +17,11 @@
     "worker:webhooks": "node --env-file=.env --import tsx src/workers/webhook-retry-worker.ts"
   },
   "dependencies": {
+    "@next/swc-darwin-arm64": "^15.5.12",
     "@prisma/client": "^6.5.0",
     "@radix-ui/react-slot": "^1.1.2",
     "bullmq": "^5.46.1",
+    "cheerio": "^1.1.2",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "framer-motion": "^12.6.3",
@@ -27,9 +29,10 @@
     "lucide-react": "^0.483.0",
     "next": "^15.2.2",
     "openai": "^4.89.0",
-    "recharts": "^2.15.1",
+    "pdf-parse": "^1.1.1",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
+    "recharts": "^2.15.1",
     "stripe": "^17.7.0",
     "tailwind-merge": "^3.1.0",
     "zod": "^3.24.2"

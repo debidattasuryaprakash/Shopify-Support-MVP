@@ -8,6 +8,10 @@ import { AppError } from "@/lib/errors";
 import { prisma } from "@/lib/prisma";
 import { getStripeClient, getStripePriceId } from "@/lib/stripe";
 
+function isStripeIndiaExportRestriction(error: unknown) {
+  return error instanceof Error && error.message.toLowerCase().includes("only registered indian businesses can accept international payments");
+}
+
 async function ensureStripeCustomer(params: { organizationId: string; organizationName: string; email?: string | null }) {
   const stripe = getStripeClient();
 
@@ -67,22 +71,35 @@ export async function createCheckoutSession(planKey: "starter" | "growth" | "pro
     email: session.user.email
   });
 
-  const checkoutSession = await stripe.checkout.sessions.create({
-    mode: "subscription",
-    success_url: `${env.NEXT_PUBLIC_APP_URL}/billing?checkout=success`,
-    cancel_url: `${env.NEXT_PUBLIC_APP_URL}/billing?checkout=cancelled`,
-    customer: customerId ?? undefined,
-    line_items: [
-      {
-        price: priceId,
-        quantity: 1
+  let checkoutSession;
+
+  try {
+    checkoutSession = await stripe.checkout.sessions.create({
+      mode: "subscription",
+      success_url: `${env.NEXT_PUBLIC_APP_URL}/billing?checkout=success`,
+      cancel_url: `${env.NEXT_PUBLIC_APP_URL}/billing?checkout=cancelled`,
+      customer: customerId ?? undefined,
+      client_reference_id: organization.id,
+      line_items: [
+        {
+          price: priceId,
+          quantity: 1
+        }
+      ],
+      metadata: {
+        organizationId: organization.id,
+        planKey
       }
-    ],
-    metadata: {
-      organizationId: organization.id,
-      planKey
+    });
+  } catch (error) {
+    if (isStripeIndiaExportRestriction(error) && env.NEXT_PUBLIC_APP_URL.includes("localhost")) {
+      return {
+        url: `/billing?checkout=restricted_india&plan=${planKey}`
+      };
     }
-  });
+
+    throw error;
+  }
 
   await prisma.subscription.upsert({
     where: {
@@ -121,10 +138,22 @@ export async function createBillingPortalSession() {
     throw new AppError("No Stripe customer is attached to this organization yet.", 400, "STRIPE_CUSTOMER_MISSING");
   }
 
-  const portal = await stripe.billingPortal.sessions.create({
-    customer: organization.stripeCustomerId,
-    return_url: env.STRIPE_BILLING_PORTAL_RETURN_URL ?? `${env.NEXT_PUBLIC_APP_URL}/billing`
-  });
+  let portal;
+
+  try {
+    portal = await stripe.billingPortal.sessions.create({
+      customer: organization.stripeCustomerId,
+      return_url: env.STRIPE_BILLING_PORTAL_RETURN_URL ?? `${env.NEXT_PUBLIC_APP_URL}/billing`
+    });
+  } catch (error) {
+    if (isStripeIndiaExportRestriction(error) && env.NEXT_PUBLIC_APP_URL.includes("localhost")) {
+      return {
+        url: "/billing?portal=restricted_india"
+      };
+    }
+
+    throw error;
+  }
 
   return {
     url: portal.url
@@ -155,6 +184,7 @@ export async function syncStripeSubscriptionFromWebhook(input: {
   status: SubscriptionStatus;
   currentPeriodStart?: Date | null;
   currentPeriodEnd?: Date | null;
+  cancelAtPeriodEnd?: boolean | null;
 }) {
   if (env.DEMO_MODE) {
     demoState.subscription.planKey = input.planKey ?? demoState.subscription.planKey;
@@ -178,6 +208,9 @@ export async function syncStripeSubscriptionFromWebhook(input: {
     throw new AppError("Unable to resolve organization for Stripe webhook.", 400, "STRIPE_ORG_NOT_FOUND");
   }
 
+  const resolvedPlanKey = input.planKey ?? "starter";
+  const plan = getPlanConfig(resolvedPlanKey);
+
   return prisma.subscription.upsert({
     where: {
       externalId: input.stripeSubscriptionId
@@ -186,18 +219,22 @@ export async function syncStripeSubscriptionFromWebhook(input: {
       organizationId,
       checkoutSessionId: input.checkoutSessionId ?? undefined,
       planKey: input.planKey ?? undefined,
+      seats: plan.teamMembers,
       status: input.status,
       currentPeriodStart: input.currentPeriodStart ?? undefined,
-      currentPeriodEnd: input.currentPeriodEnd ?? undefined
+      currentPeriodEnd: input.currentPeriodEnd ?? undefined,
+      cancelAtPeriodEnd: input.cancelAtPeriodEnd ?? undefined
     },
     create: {
       organizationId,
       externalId: input.stripeSubscriptionId,
       checkoutSessionId: input.checkoutSessionId ?? undefined,
-      planKey: input.planKey ?? "starter",
+      planKey: resolvedPlanKey,
+      seats: plan.teamMembers,
       status: input.status,
       currentPeriodStart: input.currentPeriodStart ?? undefined,
-      currentPeriodEnd: input.currentPeriodEnd ?? undefined
+      currentPeriodEnd: input.currentPeriodEnd ?? undefined,
+      cancelAtPeriodEnd: input.cancelAtPeriodEnd ?? undefined
     }
   });
 }

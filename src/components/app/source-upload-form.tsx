@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 
 import { useToast } from "@/components/providers/toast-provider";
 import { Button } from "@/components/ui/button";
@@ -15,8 +15,12 @@ export function SourceUploadForm() {
   const [title, setTitle] = useState("");
   const [sourceUrl, setSourceUrl] = useState("");
   const [rawContent, setRawContent] = useState("");
+  const [fileName, setFileName] = useState("");
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [isPending, startTransition] = useTransition();
   const { showToast } = useToast();
+
+  const acceptsFileUpload = type === "pdf" || type === "txt";
 
   return (
     <Card>
@@ -43,6 +47,18 @@ export function SourceUploadForm() {
             <Label htmlFor="source-url">URL</Label>
             <Input id="source-url" placeholder="https://yourstore.com/shipping-policy" value={sourceUrl} onChange={(event) => setSourceUrl(event.target.value)} />
           </div>
+        ) : acceptsFileUpload ? (
+          <div className="space-y-2">
+            <Label htmlFor="source-file">{type === "pdf" ? "PDF file" : "Text file"}</Label>
+            <Input
+              ref={fileInputRef}
+              id="source-file"
+              type="file"
+              accept={type === "pdf" ? "application/pdf" : ".txt,text/plain"}
+              onChange={(event) => setFileName(event.target.files?.[0]?.name ?? "")}
+            />
+            {fileName ? <p className="text-sm text-slate-500">{fileName}</p> : null}
+          </div>
         ) : (
           <div className="space-y-2">
             <Label htmlFor="source-content">Content</Label>
@@ -53,16 +69,35 @@ export function SourceUploadForm() {
           disabled={isPending}
           onClick={() =>
             startTransition(async () => {
-              const response = await fetch("/api/kb/sources", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                  title,
-                  type,
-                  sourceUrl: type === "url" ? sourceUrl : undefined,
-                  rawContent: type === "url" ? undefined : rawContent
-                })
-              });
+              const requestInit = acceptsFileUpload
+                ? await (async () => {
+                    const formData = new FormData();
+                    formData.set("title", title);
+                    formData.set("type", type);
+
+                    const file = fileInputRef.current?.files?.[0];
+
+                    if (file) {
+                      formData.set("file", file);
+                    }
+
+                    return {
+                      method: "POST",
+                      body: formData
+                    } satisfies RequestInit;
+                  })()
+                : {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                      title,
+                      type,
+                      sourceUrl: type === "url" ? sourceUrl : undefined,
+                      rawContent: type === "url" ? undefined : rawContent
+                    })
+                  } satisfies RequestInit;
+
+              const response = await fetch("/api/kb/sources", requestInit);
 
               if (!response.ok) {
                 showToast({ title: "Source creation failed", description: "Please review the form and try again.", variant: "error" });

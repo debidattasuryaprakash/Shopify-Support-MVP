@@ -1,8 +1,26 @@
 import { ShopifyConnectCard } from "@/components/app/shopify-connect-card";
 import { getShopifyStatus } from "@/lib/services/shopify";
 
-export default async function ShopifyPage() {
+type ShopifyPageProps = {
+  searchParams?: Promise<Record<string, string | string[] | undefined>>;
+};
+
+export default async function ShopifyPage({ searchParams }: ShopifyPageProps) {
   const connections = await getShopifyStatus();
+  const resolvedSearchParams = searchParams ? await searchParams : {};
+  const connected = typeof resolvedSearchParams.connected === "string" ? resolvedSearchParams.connected : undefined;
+  const error = typeof resolvedSearchParams.error === "string" ? resolvedSearchParams.error : undefined;
+  const statusMessage = connected
+    ? {
+        tone: "success" as const,
+        text: connected === "shopify" ? "Shopify store connected successfully." : "Demo Shopify connection is ready."
+      }
+    : error
+      ? {
+          tone: "error" as const,
+          text: `Shopify connection failed: ${error.replaceAll("_", " ").toLowerCase()}.`
+        }
+      : undefined;
 
   return (
     <div className="space-y-5">
@@ -17,6 +35,7 @@ export default async function ShopifyPage() {
           status: connection.status,
           provider: connection.provider
         }))}
+        statusMessage={statusMessage}
       />
     </div>
   );

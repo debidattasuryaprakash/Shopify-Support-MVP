@@ -3,6 +3,7 @@ export const siteConfig = {
   description:
     "AI support agent for Shopify stores that resolves repetitive tickets, drafts high-confidence responses, and routes edge cases to humans.",
   url: process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000",
+  launchMode: process.env.NEXT_PUBLIC_LAUNCH_MODE ?? "full",
   nav: [
     { href: "/", label: "Product" },
     { href: "/pricing", label: "Pricing" },

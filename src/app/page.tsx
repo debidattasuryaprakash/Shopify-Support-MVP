@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { ArrowRight, Layers3, MessageCircleReply, Store } from "lucide-react";
 
 import { Hero } from "@/components/marketing/hero";
@@ -6,6 +7,7 @@ import { PricingCards } from "@/components/marketing/pricing-cards";
 import { SectionHeading } from "@/components/marketing/section-heading";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { isWaitlistOnlyMode } from "@/lib/launch-mode";
 
 const pillars = [
   {
@@ -26,6 +28,10 @@ const pillars = [
 ];
 
 export default function HomePage() {
+  if (isWaitlistOnlyMode()) {
+    redirect("/early-access");
+  }
+
   return (
     <>
       <Hero />

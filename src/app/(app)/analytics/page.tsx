@@ -1,3 +1,4 @@
+import { EmptyState } from "@/components/app/empty-state";
 import { AnalyticsCharts } from "@/components/app/analytics-chart";
 import { MetricsCards } from "@/components/app/metrics-cards";
 import { getAnalyticsIssues, getAnalyticsSummary, getAnalyticsTrends } from "@/lib/services/analytics";
@@ -19,7 +20,11 @@ export default async function AnalyticsPage() {
           { label: "Usage this month", value: String(summary.usageThisMonth), hint: "Current total usage records in the billing period." }
         ]}
       />
-      <AnalyticsCharts issues={issues} trends={trends} />
+      {summary.totalConversations === 0 ? (
+        <EmptyState title="No analytics yet" description="Analytics will populate after conversations, AI responses, and usage records start flowing through the workspace." />
+      ) : (
+        <AnalyticsCharts issues={issues} trends={trends} />
+      )}
     </div>
   );
 }

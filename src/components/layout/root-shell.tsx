@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 
 import { Footer } from "@/components/marketing/footer";
@@ -9,7 +10,13 @@ const appPrefixes = ["/dashboard", "/inbox", "/knowledge-base", "/shopify", "/wi
 
 export function RootShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const isAppRoute = appPrefixes.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  const isAppRoute = mounted && appPrefixes.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
 
   if (isAppRoute) {
     return <>{children}</>;

@@ -6,6 +6,6 @@ import { createWorker, logWorkerStart } from "@/lib/workers/shared";
 
 logWorkerStart("conversation-automation");
 
-createWorker<ConversationAutomationJob>(queueNames.conversationAutomation, async (job: Job<ConversationAutomationJob>) => {
+void createWorker<ConversationAutomationJob>(queueNames.conversationAutomation, async (job: Job<ConversationAutomationJob>) => {
   await automateConversation(job.data);
 });

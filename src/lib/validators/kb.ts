@@ -12,7 +12,8 @@ export const createSourceSchema = z.object({
   sourceUrl: z.string().url().optional(),
   rawContent: z.string().min(1).optional(),
   fileName: z.string().min(1).optional(),
-  mimeType: z.string().min(1).optional()
+  mimeType: z.string().min(1).optional(),
+  uploadBytes: z.instanceof(Uint8Array).optional()
 });
 
 export const sourceIdSchema = z.object({

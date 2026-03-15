@@ -1,3 +1,4 @@
+import { EmptyState } from "@/components/app/empty-state";
 import { RoleBadge } from "@/components/app/role-badge";
 import { TeamInviteCard } from "@/components/app/team-invite-card";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -22,15 +23,19 @@ export default async function TeamPage() {
           <CardTitle>Workspace members</CardTitle>
         </CardHeader>
         <CardContent className="space-y-3">
-          {team.map((member) => (
-            <div key={member.id} className="flex items-center justify-between rounded-[1.5rem] border border-slate-200 px-4 py-4">
-              <div>
-                <p className="font-medium text-slate-950">{member.user.name ?? member.user.email}</p>
-                <p className="text-sm text-slate-500">{member.user.email}</p>
+          {team.length === 0 ? (
+            <EmptyState title="No teammates yet" description="Invite your first agent to start routing conversations and sharing the support workload." />
+          ) : (
+            team.map((member) => (
+              <div key={member.id} className="flex items-center justify-between rounded-[1.5rem] border border-slate-200 px-4 py-4">
+                <div>
+                  <p className="font-medium text-slate-950">{member.user.name ?? member.user.email}</p>
+                  <p className="text-sm text-slate-500">{member.user.email}</p>
+                </div>
+                <RoleBadge role={member.role} />
               </div>
-              <RoleBadge role={member.role} />
-            </div>
-          ))}
+            ))
+          )}
         </CardContent>
       </Card>
     </div>

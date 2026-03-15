@@ -225,6 +225,8 @@ model KnowledgeBaseSource {
   rawContent          String?
   fileName            String?
   mimeType            String?
+  storagePath         String?
+  contentHash         String?
   metadata            Json?
   errorMessage        String?
   processingStatus    ProcessingStatus    @default(PENDING)
@@ -236,6 +238,7 @@ model KnowledgeBaseSource {
   chunks       KnowledgeChunk[]
 
   @@index([organizationId, processingStatus])
+  @@index([organizationId, contentHash])
 }
 
 model KnowledgeChunk {
@@ -361,6 +364,7 @@ model AuditLog {
   id                String   @id @default(cuid())
   organizationId    String
   actorUserId       String?
+  externalId        String?  @unique
   action            String
   entityType        String
   entityId          String
